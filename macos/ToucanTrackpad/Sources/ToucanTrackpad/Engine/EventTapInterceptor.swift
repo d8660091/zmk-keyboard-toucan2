@@ -11,7 +11,6 @@ public final class EventTapInterceptor {
         public var scrollEnabled: Bool = true
         public var cancelInertiaOnModifier: Bool = true
         public var isTouching: Bool = false
-        public var isScrollActive: Bool = false
         public var lastToucanScrollTime: Double = 0
         public var lastToucanMoveTime: Double = 0
         public var lastToucanRawSpeed: Double = 0
@@ -59,12 +58,6 @@ public final class EventTapInterceptor {
     public func recordToucanScroll(at time: Double) {
         stateLock.withLock { state in
             state.lastToucanScrollTime = time
-        }
-    }
-
-    public func setScrollActive(_ active: Bool) {
-        stateLock.withLock { state in
-            state.isScrollActive = active
         }
     }
 
@@ -156,7 +149,7 @@ public final class EventTapInterceptor {
                 return Unmanaged.passUnretained(event)
             }
 
-            if snapshot.scrollEnabled && (snapshot.isTouching || snapshot.isScrollActive || (now - snapshot.lastToucanScrollTime) < 0.350) {
+            if snapshot.scrollEnabled && (snapshot.isTouching || (now - snapshot.lastToucanScrollTime) < 0.080) {
                 // Swallow discrete Toucan HID scroll wheel ticks; ScrollInertiaEngine emits phased continuous CGEvents
                 return nil
             }

@@ -65,7 +65,7 @@ public final class ScrollInertiaEngine: NSObject {
     // MARK: - DisplayLink & Watchdog
 
     private func syncRunners() {
-        if physics.state != .idle {
+        if physics.state == .coasting {
             startDisplayLink()
         } else {
             stopDisplayLink()
@@ -105,24 +105,12 @@ public final class ScrollInertiaEngine: NSObject {
         }
         lastDisplayTimestamp = now
 
-        let prevState = physics.state
-        let events: [ScrollOutputEvent]
-        switch prevState {
-        case .active:
-            events = physics.stepActive(dt: dt)
-        case .coasting:
-            events = physics.stepMomentum(dt: dt)
-        case .idle:
-            events = []
+        let events = physics.stepMomentum(dt: dt)
+        post(events)
+        if physics.state != .coasting {
+            stopDisplayLink()
         }
-
-        if !events.isEmpty {
-            post(events)
-        }
-        syncRunners()
-        if !events.isEmpty || physics.state != prevState {
-            notifyObserver()
-        }
+        notifyObserver()
     }
 
     private func startWatchdog() {
@@ -165,18 +153,16 @@ public final class ScrollInertiaEngine: NSObject {
                 scrollWheelEvent2Source: nil,
                 units: .pixel,
                 wheelCount: 2,
-                wheel1: 0,
-                wheel2: 0,
+                wheel1: Int32(clamping: ev.pixelY),
+                wheel2: Int32(clamping: ev.pixelX),
                 wheel3: 0
             ) else { continue }
 
             cgEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            cgEvent.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(ev.lineY))
-            cgEvent.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(ev.lineX))
             cgEvent.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(ev.pixelY))
             cgEvent.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(ev.pixelX))
-            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: ev.exactY * 0.1)
-            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: ev.exactX * 0.1)
+            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: ev.exactY)
+            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: ev.exactX)
             cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: ev.scrollPhase.rawValue)
             cgEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: ev.momentumPhase.rawValue)
             cgEvent.setIntegerValueField(.eventSourceUserData, value: EventTapInterceptor.syntheticEventTag)

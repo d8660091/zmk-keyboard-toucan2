@@ -153,7 +153,7 @@ public struct MenuBarView: View {
                 title: "Scroll Speed",
                 valueText: String(format: "%.1fx", coordinator.config.scrollSpeed),
                 value: $coordinator.config.scrollSpeed,
-                range: 0.5...5.0
+                range: 0.5...8.0
             )
 
             sliderRow(
@@ -161,13 +161,6 @@ public struct MenuBarView: View {
                 valueText: String(format: "%.2f", coordinator.config.scrollAcceleration),
                 value: $coordinator.config.scrollAcceleration,
                 range: 0.0...1.2
-            )
-
-            sliderRow(
-                title: "Smoothing",
-                valueText: "\(Int(round(coordinator.config.scrollSmoothing * 100)))%",
-                value: $coordinator.config.scrollSmoothing,
-                range: 0.0...1.0
             )
 
             sliderRow(

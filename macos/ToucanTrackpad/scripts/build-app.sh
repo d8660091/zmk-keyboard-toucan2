@@ -8,7 +8,6 @@ APP_BUNDLE="${PROJECT_DIR}/build/${APP_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
-LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 cd "${PROJECT_DIR}"
 
@@ -26,15 +25,8 @@ rm -rf "${APP_BUNDLE}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 cp "${PROJECT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
-printf 'APPL????' > "${CONTENTS_DIR}/PkgInfo"
-xattr -cr "${APP_BUNDLE}" 2>/dev/null || true
 
 echo "Ad-hoc codesigning ${APP_BUNDLE}..."
 codesign --force --deep --sign - "${APP_BUNDLE}"
-
-if [[ -x "${LSREGISTER}" ]]; then
-    echo "Registering with LaunchServices..."
-    "${LSREGISTER}" -f "${APP_BUNDLE}" 2>/dev/null || true
-fi
 
 echo "Done: ${APP_BUNDLE}"

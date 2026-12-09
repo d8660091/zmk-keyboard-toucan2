@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toucan2 / Corne 42-Key Split Keyboard Trainer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-code-pro@5.2.5/400.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-code-pro@5.2.5/600.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-code-pro@5.2.5/700.css" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .mono {
+      font-family: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0.4; }
+      60% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes flashGreen {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      100% { box-shadow: 0 0 0 18px rgba(16, 185, 129, 0); }
+    }
+    .anim-shake { animation: shake 0.28s ease-in-out; }
+    .anim-pop { animation: popIn 0.18s ease-out; }
+    .anim-flash-green { animation: flashGreen 0.35s ease-out; }
+
+    /* Corne / Toucan2 columnar stagger offsets */
+    .stagger-0 { transform: translateY(10px); }
+    .stagger-1 { transform: translateY(4px); }
+    .stagger-2 { transform: translateY(-2px); }
+    .stagger-3 { transform: translateY(-6px); }
+    .stagger-4 { transform: translateY(0px); }
+    .stagger-5 { transform: translateY(4px); }
+
+    .keycap {
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .keycap-target {
+      background-color: #2563eb !important;
+      border-color: #1d4ed8 !important;
+      color: #ffffff !important;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+    .keycap-target .key-sub {
+      color: #dbeafe !important;
+    }
+    .keycap-mod {
+      background-color: #7c3aed !important;
+      border-color: #6d28d9 !important;
+      color: #ffffff !important;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+    }
+    .keycap-mod .key-sub {
+      color: #ede9fe !important;
+    }
+    .keycap-correct {
+      background-color: #059669 !important;
+      border-color: #047857 !important;
+      color: #ffffff !important;
+    }
+    .keycap-correct .key-sub {
+      color: #d1fae5 !important;
+    }
+    .keycap-wrong {
+      background-color: #dc2626 !important;
+      border-color: #b91c1c !important;
+      color: #ffffff !important;
+    }
+    .keycap-wrong .key-sub {
+      color: #fee2e2 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-blue-200/70">
+  <!-- Hidden autofocus input to immediately capture keyboard input on load -->
+  <input id="typing-capture" type="text" autofocus autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Keyboard input capture" class="fixed left-0 top-0 h-px w-px opacity-0 pointer-events-none" />
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold tracking-tight text-white shadow-sm">
+          42
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold tracking-tight text-slate-900 sm:text-base">Toucan2 / Corne 42 Trainer</h1>
+          <p class="hidden text-xs text-slate-500 sm:block">Toucan2 ZMK keymap · Source Code Pro</p>
+        </div>
+      </div>
+
+      <!-- Sound Toggle -->
+      <div class="flex items-center gap-2">
+        <button id="sound-toggle" type="button" title="Toggle key feedback sound"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+          <span id="sound-label">Sound On</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="mx-auto max-w-5xl px-4 py-4 sm:py-5">
+    <!-- Top Stats Dashboard -->
+    <div class="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 shadow-sm">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Correct</div>
+        <div id="v3-correct" class="mono text-2xl font-bold text-emerald-600">0</div>
+      </div>
+      <div class="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 shadow-sm">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Incorrect</div>
+        <div id="v3-incorrect" class="mono text-2xl font-bold text-rose-600">0</div>
+      </div>
+      <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 shadow-sm">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Streak</div>
+        <div class="flex items-baseline gap-1.5">
+          <span id="v3-streak" class="mono text-2xl font-bold text-amber-600">0</span>
+          <span id="v3-best-streak" class="text-xs text-amber-700/80">best 0</span>
+        </div>
+      </div>
+      <div class="rounded-xl border border-cyan-200 bg-cyan-50/70 px-3 py-2 shadow-sm">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-cyan-700">Speed</div>
+        <div class="flex items-baseline gap-1">
+          <span id="v3-cpm" class="mono text-2xl font-bold text-cyan-700">0</span>
+          <span class="text-xs text-cyan-700/80">CPM</span>
+        </div>
+      </div>
+      <div class="col-span-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 shadow-sm sm:col-span-1">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-700">Timer</div>
+        <div id="v3-timer" class="mono text-2xl font-bold text-indigo-600">∞</div>
+      </div>
+    </div>
+
+    <!-- Main 2-Column Layout: Stage + Trouble Keys -->
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <!-- Left 2/3: Interactive Training Stage -->
+      <div class="lg:col-span-2">
+        <!-- Mode & Controls -->
+        <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+          <div class="flex items-center gap-1.5 rounded-lg bg-slate-100 p-1">
+            <button id="v3-mode-endless" type="button" class="rounded-md px-3 py-1 text-xs font-semibold transition">Endless</button>
+            <button id="v3-mode-sprint" type="button" class="rounded-md px-3 py-1 text-xs font-semibold transition">60s Sprint</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+              <input id="v3-show-hints" type="checkbox" checked class="h-3.5 w-3.5 rounded border-slate-300 bg-white text-indigo-600 focus:ring-indigo-500" />
+              <span>Keymap hints</span>
+            </label>
+            <button id="v3-weak-toggle" type="button"
+              class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100">
+              Weak-Key Drill: Off
+            </button>
+            <button id="v3-reset" type="button"
+              class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Pool Pills -->
+        <div class="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm" id="v3-pools">
+          <span class="mr-1 text-xs font-medium text-slate-500">Pool:</span>
+        </div>
+
+        <!-- Prompt Card -->
+        <div class="relative overflow-hidden rounded-2xl border border-indigo-200 bg-gradient-to-br from-white via-indigo-50/40 to-white px-5 py-4 text-center shadow-sm">
+          <!-- Sprint Progress Bar -->
+          <div class="absolute inset-x-0 top-0 h-1.5 bg-slate-100">
+            <div id="v3-progress" class="h-full w-full bg-gradient-to-r from-cyan-500 via-indigo-500 to-emerald-500 transition-all duration-200"></div>
+          </div>
+
+          <div id="v3-sprint-banner" class="mb-3 hidden rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800"></div>
+          <div id="focus-hint" class="mb-2 hidden inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Click anywhere in this area to activate keyboard</div>
+
+          <div class="mb-1.5 flex items-center justify-center gap-2">
+            <span id="v3-category-badge" class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-700">Symbol</span>
+            <span id="v3-combo-badge" class="hidden rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">🔥 5x Combo</span>
+          </div>
+
+          <div id="v3-card" class="mx-auto my-2 flex h-24 w-24 items-center justify-center rounded-2xl border-2 border-indigo-300 bg-white shadow-sm sm:h-28 sm:w-28">
+            <span id="v3-target" class="mono text-6xl font-bold text-slate-900">{</span>
+          </div>
+
+          <div id="v3-char-name" class="text-sm font-semibold text-slate-700">Left Brace</div>
+          <div id="v3-hint-text" class="mt-0.5 text-xs font-medium text-indigo-600">Hold Raise thumb + highlighted key</div>
+          <div id="v3-feedback" class="mt-1 h-5 text-xs font-medium text-slate-500">Type any key to begin!</div>
+
+          <!-- Recent Tape -->
+          <div class="mt-3 border-t border-slate-200/80 pt-2.5">
+            <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">Recent Keystrokes</div>
+            <div id="v3-history" class="mono flex min-h-[28px] flex-wrap items-center justify-center gap-1.5 text-sm">
+              <span class="text-xs text-slate-400">None yet</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 1/3: Trouble Keys Panel -->
+      <aside class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Trouble Keys</h2>
+            <p class="text-xs text-slate-500">Characters you miss most</p>
+          </div>
+          <button id="v3-clear-weak" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-900">Clear</button>
+        </div>
+
+        <div id="v3-weak-list" class="mt-3 flex-1 space-y-2">
+          <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
+            Missed characters will appear here so you can drill your weakest Toucan2 layer keys.
+          </div>
+        </div>
+
+        <div class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+          <strong class="text-slate-900">Tip:</strong> Toggle <em>Weak-Key Drill</em> once you have a few missed characters to weight prompts toward them.
+        </div>
+      </aside>
+    </div>
+
+    <!-- Toucan2 42-Key Split Keyboard Diagram -->
+    <div class="mt-3.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-700">Toucan2 42-Key Map</span>
+          <span id="v3-layer-badge" class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">Layer: Base</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-blue-600"></span> Target</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-violet-600"></span> Layer/Shift</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-emerald-600"></span> Correct</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-rose-600"></span> Miss</span>
+        </div>
+      </div>
+
+      <div class="mx-auto flex min-w-[640px] max-w-4xl items-start justify-between gap-8 sm:gap-12">
+        <!-- Left Half (3x6 + 3 thumbs) -->
+        <div class="flex-1">
+          <div id="v3-corne-left-grid" class="grid grid-cols-6 gap-1.5 pb-4"></div>
+          <div id="v3-corne-left-thumbs" class="mt-2 flex justify-end gap-1.5 pr-1"></div>
+        </div>
+
+        <!-- Split Divider -->
+        <div class="hidden self-stretch border-l border-dashed border-slate-200 sm:block"></div>
+
+        <!-- Right Half (3x6 + 3 thumbs) -->
+        <div class="flex-1">
+          <div id="v3-corne-right-grid" class="grid grid-cols-6 gap-1.5 pb-4"></div>
+          <div id="v3-corne-right-thumbs" class="mt-2 flex justify-start gap-1.5 pl-1"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CHARACTER POOLS & READABLE LABELS
+      // ============================================================
+      const POOLS = {
+        lower: {
+          label: 'a–z',
+          chars: 'abcdefghijklmnopqrstuvwxyz'.split('')
+        },
+        upper: {
+          label: 'A–Z',
+          chars: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+        },
+        digits: {
+          label: '0–9',
+          chars: '0123456789'.split('')
+        },
+        symbols: {
+          label: 'Symbols (-_+=[]...)',
+          chars: ['-', '_', '+', '=', '[', ']', '{', '}', '(', ')', ';', ':', "'", '"', ',', '.', '/', '?', '\\', '|', '!', '@', '#', '$', '%', '^', '&', '*', '~', '`', '<', '>']
+        }
+      };
+
+      const SYMBOL_NAMES = {
+        '-': 'Hyphen / Minus',
+        '_': 'Underscore',
+        '+': 'Plus',
+        '=': 'Equals',
+        '[': 'Left Square Bracket',
+        ']': 'Right Square Bracket',
+        '{': 'Left Curly Brace',
+        '}': 'Right Curly Brace',
+        '(': 'Left Parenthesis',
+        ')': 'Right Parenthesis',
+        ';': 'Semicolon',
+        ':': 'Colon',
+        "'": 'Single Quote',
+        '"': 'Double Quote',
+        ',': 'Comma',
+        '.': 'Period / Dot',
+        '/': 'Forward Slash',
+        '?': 'Question Mark',
+        '\\': 'Backslash',
+        '|': 'Pipe / Vertical Bar',
+        '!': 'Exclamation Mark',
+        '@': 'At Sign',
+        '#': 'Hash / Pound',
+        '$': 'Dollar Sign',
+        '%': 'Percent',
+        '^': 'Caret',
+        '&': 'Ampersand',
+        '*': 'Asterisk',
+        '~': 'Tilde',
+        '`': 'Backtick / Grave',
+        '<': 'Less Than',
+        '>': 'Greater Than'
+      };
+
+      function getCharName(ch) {
+        if (SYMBOL_NAMES[ch]) return SYMBOL_NAMES[ch];
+        if (ch >= 'a' && ch <= 'z') return 'Lowercase ' + ch;
+        if (ch >= 'A' && ch <= 'Z') return 'Uppercase ' + ch;
+        if (ch >= '0' && ch <= '9') return 'Digit ' + ch;
+        return 'Character ' + ch;
+      }
+
+      function getCharCategory(ch) {
+        if (ch >= 'a' && ch <= 'z') return 'Lowercase';
+        if (ch >= 'A' && ch <= 'Z') return 'Uppercase';
+        if (ch >= '0' && ch <= '9') return 'Number';
+        return 'Symbol';
+      }
+
+      function buildActiveChars(poolFlags) {
+        let out = [];
+        for (const key of Object.keys(POOLS)) {
+          if (poolFlags[key]) out = out.concat(POOLS[key].chars);
+        }
+        if (out.length === 0) out = POOLS.lower.chars.slice();
+        return out;
+      }
+
+      function pickRandom(list, avoid) {
+        if (list.length <= 1) return list[0];
+        let candidate = list[Math.floor(Math.random() * list.length)];
+        let tries = 0;
+        while (candidate === avoid && tries < 8) {
+          candidate = list[Math.floor(Math.random() * list.length)];
+          tries++;
+        }
+        return candidate;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      // ============================================================
+      // 2. WEB AUDIO FEEDBACK (Synthesized, no external audio files)
+      // ============================================================
+      let soundEnabled = true;
+      let audioCtx = null;
+
+      function playTone(isCorrect) {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = isCorrect ? 'sine' : 'triangle';
+          const now = audioCtx.currentTime;
+          if (isCorrect) {
+            osc.frequency.setValueAtTime(540, now);
+            osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          } else {
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(130, now + 0.09);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          }
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } catch (e) {
+          // Ignore audio errors
+        }
+      }
+
+      // ============================================================
+      // 3. TOUCAN2 ZMK KEYMAP (d8660091/zmk-keyboard-toucan2)
+      //    Exact bindings from config/toucan.keymap
+      // ============================================================
+      const TOUCAN_BASE_LEFT = [
+        [{ k: 'Tab' }, { k: 'q' }, { k: 'w' }, { k: 'e' }, { k: 'r' }, { k: 't' }],
+        [{ k: 'Esc', sub: 'Ctrl' }, { k: 'a', sub: 'Shft' }, { k: 's', sub: 'Ctrl' }, { k: 'd', sub: 'Alt' }, { k: 'f', sub: 'Gui' }, { k: 'g' }],
+        [{ k: 'Shift' }, { k: 'z' }, { k: 'x' }, { k: 'c' }, { k: 'v' }, { k: 'b' }]
+      ];
+      const TOUCAN_BASE_RIGHT = [
+        [{ k: 'y' }, { k: 'u' }, { k: 'i' }, { k: 'o' }, { k: 'p' }, { k: 'Bksp' }],
+        [{ k: 'h' }, { k: 'j', sub: 'Gui' }, { k: 'k', sub: 'Alt' }, { k: 'l', sub: 'Ctrl' }, { k: ';', sub: 'Shft' }, { k: "'" }],
+        [{ k: 'n' }, { k: 'm' }, { k: ',' }, { k: '.' }, { k: '/' }, { k: 'Globe' }]
+      ];
+      const TOUCAN_BASE_THUMBS_L = [{ k: 'Game', sub: 'to 5' }, { k: 'Lower', sub: 'mo 1' }, { k: 'Space' }];
+      const TOUCAN_BASE_THUMBS_R = [{ k: 'Ret' }, { k: 'Raise', sub: 'mo 2' }, { k: 'Func', sub: 'mo 3' }];
+
+      const TOUCAN_LOWER_LEFT = [
+        [{ k: 'Tab' }, { k: '1' }, { k: '2' }, { k: '3' }, { k: '4' }, { k: '5' }],
+        [{ k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }],
+        [{ k: 'Shift' }, { k: 'Unlk' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }]
+      ];
+      const TOUCAN_LOWER_RIGHT = [
+        [{ k: '6' }, { k: '7' }, { k: '8' }, { k: '9' }, { k: '0' }, { k: 'Bksp' }],
+        [{ k: '←' }, { k: '↓' }, { k: '↑' }, { k: '→' }, { k: 'Vol-' }, { k: 'Vol+' }],
+        [{ k: 'Home' }, { k: 'PgDn' }, { k: 'PgUp' }, { k: 'End' }, { k: '▽' }, { k: 'PrtSc' }]
+      ];
+      const TOUCAN_LOWER_THUMBS_L = [{ k: 'GUI' }, { k: 'Lower', sub: 'held' }, { k: 'Space' }];
+      const TOUCAN_LOWER_THUMBS_R = [{ k: 'Ret' }, { k: '▽' }, { k: 'RAlt' }];
+
+      const TOUCAN_RAISE_LEFT = [
+        [{ k: 'Tab' }, { k: '!' }, { k: '@' }, { k: '#' }, { k: '$' }, { k: '%' }],
+        [{ k: 'Ctrl' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }],
+        [{ k: 'Shift' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }, { k: '▽' }]
+      ];
+      const TOUCAN_RAISE_RIGHT = [
+        [{ k: '^' }, { k: '&' }, { k: '*' }, { k: '(' }, { k: ')' }, { k: 'Bksp' }],
+        [{ k: '-' }, { k: '=' }, { k: '[' }, { k: ']' }, { k: '\\' }, { k: '`' }],
+        [{ k: '_' }, { k: '+' }, { k: '{' }, { k: '}' }, { k: '|' }, { k: '~' }]
+      ];
+      const TOUCAN_RAISE_THUMBS_L = [{ k: 'GUI' }, { k: '▽' }, { k: 'Space' }];
+      const TOUCAN_RAISE_THUMBS_R = [{ k: 'Ret' }, { k: 'Raise', sub: 'held' }, { k: 'RAlt' }];
+
+      const CHAR_TO_TOUCAN = {};
+      function registerGrid(grid, half, layer, modIds) {
+        for (let r = 0; r < grid.length; r++) {
+          for (let c = 0; c < grid[r].length; c++) {
+            const k = grid[r][c].k;
+            if (k && k.length === 1 && k !== '▽' && !CHAR_TO_TOUCAN[k]) {
+              CHAR_TO_TOUCAN[k] = { keyId: `${half}-${r}-${c}`, half, layer, modIds };
+            }
+          }
+        }
+      }
+      registerGrid(TOUCAN_BASE_LEFT, 'L', 'Base', []);
+      registerGrid(TOUCAN_BASE_RIGHT, 'R', 'Base', []);
+      registerGrid(TOUCAN_LOWER_LEFT, 'L', 'Lower', ['L-T-1']);
+      registerGrid(TOUCAN_LOWER_RIGHT, 'R', 'Lower', ['L-T-1']);
+      registerGrid(TOUCAN_RAISE_LEFT, 'L', 'Raise', ['R-T-1']);
+      registerGrid(TOUCAN_RAISE_RIGHT, 'R', 'Raise', ['R-T-1']);
+
+      const SHIFTED_PAIRS = {
+        ':': ';', '"': "'", '<': ',', '>': '.', '?': '/'
+      };
+      for (let i = 0; i < 26; i++) {
+        const lower = String.fromCharCode(97 + i);
+        const upper = String.fromCharCode(65 + i);
+        const baseInfo = CHAR_TO_TOUCAN[lower];
+        if (baseInfo) {
+          CHAR_TO_TOUCAN[upper] = {
+            keyId: baseInfo.keyId,
+            half: baseInfo.half,
+            layer: 'Shift',
+            modIds: baseInfo.half === 'L' ? ['R-1-4'] : ['L-1-1', 'L-2-0']
+          };
+        }
+      }
+      for (const [sh, base] of Object.entries(SHIFTED_PAIRS)) {
+        const baseInfo = CHAR_TO_TOUCAN[base];
+        if (baseInfo) {
+          CHAR_TO_TOUCAN[sh] = {
+            keyId: baseInfo.keyId,
+            half: baseInfo.half,
+            layer: 'Shift',
+            modIds: ['L-1-1', 'L-2-0']
+          };
+        }
+      }
+
+      function buildToucanKeyboard() {
+        const leftGrid = document.getElementById('v3-corne-left-grid');
+        const rightGrid = document.getElementById('v3-corne-right-grid');
+        const leftThumbs = document.getElementById('v3-corne-left-thumbs');
+        const rightThumbs = document.getElementById('v3-corne-right-thumbs');
+
+        leftGrid.innerHTML = '';
+        rightGrid.innerHTML = '';
+        leftThumbs.innerHTML = '';
+        rightThumbs.innerHTML = '';
+
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 6; c++) {
+            const btn = document.createElement('div');
+            btn.id = `v3-key-L-${r}-${c}`;
+            btn.className = `keycap stagger-${c} flex h-12 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 shadow-sm select-none`;
+            leftGrid.appendChild(btn);
+          }
+        }
+
+        const rightStagger = [5, 4, 3, 2, 1, 0];
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 6; c++) {
+            const btn = document.createElement('div');
+            btn.id = `v3-key-R-${r}-${c}`;
+            btn.className = `keycap stagger-${rightStagger[c]} flex h-12 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-800 shadow-sm select-none`;
+            rightGrid.appendChild(btn);
+          }
+        }
+
+        for (let idx = 0; idx < 3; idx++) {
+          const btn = document.createElement('div');
+          btn.id = `v3-key-L-T-${idx}`;
+          btn.className = `keycap flex h-11 w-16 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 shadow-sm select-none`;
+          if (idx === 2) btn.classList.add('h-12', 'translate-y-1');
+          leftThumbs.appendChild(btn);
+        }
+
+        for (let idx = 0; idx < 3; idx++) {
+          const btn = document.createElement('div');
+          btn.id = `v3-key-R-T-${idx}`;
+          btn.className = `keycap flex h-11 w-16 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 shadow-sm select-none`;
+          if (idx === 0) btn.classList.add('h-12', 'translate-y-1');
+          rightThumbs.appendChild(btn);
+        }
+      }
+
+      function getHintLabel(mapping, showHints) {
+        if (!showHints) return 'Hints hidden (Blind Mode)';
+        if (!mapping) return 'Custom layer key';
+        if (mapping.layer === 'Base') return 'Base layer — tap directly';
+        if (mapping.layer === 'Shift') {
+          return mapping.half === 'L'
+            ? 'Hold Right Shift (home-row ;) + key'
+            : 'Hold Left Shift (home-row a or LShift) + key';
+        }
+        return `Hold ${mapping.layer} thumb + highlighted key`;
+      }
+
+      function renderToucanKeyboard(target, showHints, flashKeyId, flashType) {
+        const mapping = CHAR_TO_TOUCAN[target] || null;
+        const activeLayer = (showHints && mapping) ? mapping.layer : 'Base';
+
+        const leftSource = activeLayer === 'Lower' ? TOUCAN_LOWER_LEFT : activeLayer === 'Raise' ? TOUCAN_RAISE_LEFT : TOUCAN_BASE_LEFT;
+        const rightSource = activeLayer === 'Lower' ? TOUCAN_LOWER_RIGHT : activeLayer === 'Raise' ? TOUCAN_RAISE_RIGHT : TOUCAN_BASE_RIGHT;
+        const thumbsL = activeLayer === 'Lower' ? TOUCAN_LOWER_THUMBS_L : activeLayer === 'Raise' ? TOUCAN_RAISE_THUMBS_L : TOUCAN_BASE_THUMBS_L;
+        const thumbsR = activeLayer === 'Lower' ? TOUCAN_LOWER_THUMBS_R : activeLayer === 'Raise' ? TOUCAN_RAISE_THUMBS_R : TOUCAN_BASE_THUMBS_R;
+
+        const shiftMap = { ';': ':', "'": '"', ',': '<', '.': '>', '/': '?' };
+
+        function renderCap(el, def, isThumb) {
+          if (!el) return;
+          el.classList.remove('keycap-target', 'keycap-mod', 'keycap-correct', 'keycap-wrong');
+          let main = def.k;
+          if (!isThumb && activeLayer === 'Shift') {
+            if (shiftMap[main]) main = shiftMap[main];
+            else if (main.length === 1 && main >= 'a' && main <= 'z') main = main.toUpperCase();
+          }
+          const subHtml = def.sub
+            ? `<span class="key-sub mt-0.5 text-[9px] font-medium uppercase leading-none text-slate-400">${escapeHtml(def.sub)}</span>`
+            : '';
+          const mainSize = isThumb ? 'text-[11px]' : (main.length > 2 ? 'text-[11px]' : 'text-sm');
+          el.innerHTML = `<span class="mono ${mainSize} font-semibold leading-none">${escapeHtml(main)}</span>${subHtml}`;
+        }
+
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 6; c++) {
+            renderCap(document.getElementById(`v3-key-L-${r}-${c}`), leftSource[r][c], false);
+            renderCap(document.getElementById(`v3-key-R-${r}-${c}`), rightSource[r][c], false);
+          }
+        }
+        for (let i = 0; i < 3; i++) {
+          renderCap(document.getElementById(`v3-key-L-T-${i}`), thumbsL[i], true);
+          renderCap(document.getElementById(`v3-key-R-T-${i}`), thumbsR[i], true);
+        }
+
+        if (showHints && mapping) {
+          const targetEl = document.getElementById(`v3-key-${mapping.keyId}`);
+          if (targetEl) targetEl.classList.add('keycap-target');
+          if (mapping.modIds && mapping.modIds.length > 0) {
+            mapping.modIds.forEach(mid => {
+              const modEl = document.getElementById(`v3-key-${mid}`);
+              if (modEl) modEl.classList.add('keycap-mod');
+            });
+          }
+        }
+
+        if (flashKeyId && flashType) {
+          const fEl = document.getElementById(`v3-key-${flashKeyId}`);
+          if (fEl) fEl.classList.add(flashType === 'ok' ? 'keycap-correct' : 'keycap-wrong');
+        }
+
+        return { mapping, activeLayer };
+      }
+
+      // ============================================================
+      // 4. APPLICATION STATE
+      // ============================================================
+      const state = {
+        pools: { lower: true, upper: true, digits: true, symbols: true },
+        correct: 0,
+        incorrect: 0,
+        streak: 0,
+        bestStreak: 0,
+        mode: 'endless',
+        sprintDuration: 60,
+        sprintRemaining: 60,
+        sprintRunning: false,
+        sprintFinished: false,
+        sprintInterval: null,
+        startTime: null,
+        target: '{',
+        showHints: true,
+        flashKeyId: null,
+        flashType: null,
+        flashTimer: null,
+        weakOnly: false,
+        misses: {},
+        history: []
+      };
+
+      // ============================================================
+      // 5. POOL FILTER PILLS
+      // ============================================================
+      function renderPoolPills() {
+        const container = document.getElementById('v3-pools');
+        container.innerHTML = '<span class="mr-1 text-xs font-medium text-slate-500">Pool:</span>';
+        for (const [k, def] of Object.entries(POOLS)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const active = state.pools[k];
+          btn.className = active
+            ? 'rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100'
+            : 'rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:border-slate-300 hover:text-slate-800';
+          btn.textContent = def.label;
+          btn.addEventListener('click', () => {
+            setTimeout(focusCapture, 0);
+            const activeCount = Object.values(state.pools).filter(Boolean).length;
+            if (state.pools[k] && activeCount <= 1) return;
+            state.pools[k] = !state.pools[k];
+            renderPoolPills();
+            pickNext();
+            render();
+          });
+          container.appendChild(btn);
+        }
+      }
+
+      // ============================================================
+      // 6. TRAINER LOGIC
+      // ============================================================
+      function pickNext() {
+        const poolChars = buildActiveChars(state.pools);
+        const weakEntries = Object.entries(state.misses).filter(([ch, cnt]) => cnt > 0 && poolChars.includes(ch));
+
+        if (state.weakOnly && weakEntries.length > 0) {
+          const weighted = [];
+          weakEntries.forEach(([ch, cnt]) => {
+            const weight = Math.min(cnt, 6);
+            for (let i = 0; i < weight; i++) weighted.push(ch);
+          });
+          state.target = pickRandom(weighted, state.target);
+        } else {
+          state.target = pickRandom(poolChars, state.target);
+        }
+      }
+
+      function stopTimer() {
+        if (state.sprintInterval) {
+          clearInterval(state.sprintInterval);
+          state.sprintInterval = null;
+        }
+      }
+
+      function startSprintIfNeeded() {
+        if (!state.startTime) state.startTime = Date.now();
+        if (state.mode === 'sprint' && !state.sprintRunning && !state.sprintFinished) {
+          state.sprintRunning = true;
+          stopTimer();
+          state.sprintInterval = setInterval(() => {
+            state.sprintRemaining--;
+            if (state.sprintRemaining <= 0) {
+              state.sprintRemaining = 0;
+              state.sprintRunning = false;
+              state.sprintFinished = true;
+              stopTimer();
+            }
+            render();
+          }, 1000);
+        }
+      }
+
+      function resetSession() {
+        stopTimer();
+        state.correct = 0;
+        state.incorrect = 0;
+        state.streak = 0;
+        state.sprintRemaining = state.sprintDuration;
+        state.sprintRunning = false;
+        state.sprintFinished = false;
+        state.startTime = null;
+        state.history = [];
+        pickNext();
+        document.getElementById('v3-feedback').textContent = state.mode === 'sprint'
+          ? 'Type the first character to start the 60s sprint!'
+          : 'Type any key to begin!';
+        document.getElementById('v3-feedback').className = 'mt-1 h-5 text-xs font-medium text-slate-500';
+        render();
+      }
+
+      function render() {
+        document.getElementById('v3-correct').textContent = state.correct;
+        document.getElementById('v3-incorrect').textContent = state.incorrect;
+        document.getElementById('v3-streak').textContent = state.streak;
+        document.getElementById('v3-best-streak').textContent = `best ${state.bestStreak}`;
+
+        let cpm = 0;
+        if (state.startTime && state.correct > 0) {
+          const elapsedMin = Math.max((Date.now() - state.startTime) / 60000, 1 / 60);
+          cpm = Math.round(state.correct / elapsedMin);
+        }
+        document.getElementById('v3-cpm').textContent = cpm;
+
+        const timerEl = document.getElementById('v3-timer');
+        const progEl = document.getElementById('v3-progress');
+        const bannerEl = document.getElementById('v3-sprint-banner');
+
+        if (state.mode === 'sprint') {
+          timerEl.textContent = state.sprintRemaining + 's';
+          const pct = Math.max(0, Math.min(100, (state.sprintRemaining / state.sprintDuration) * 100));
+          progEl.style.width = pct + '%';
+          if (state.sprintFinished) {
+            const total = state.correct + state.incorrect;
+            const acc = total > 0 ? Math.round((state.correct / total) * 100) : 0;
+            bannerEl.textContent = `Sprint complete! ${state.correct} correct, ${state.incorrect} incorrect (${acc}% accuracy, ${cpm} CPM). Press Reset to go again.`;
+            bannerEl.classList.remove('hidden');
+          } else {
+            bannerEl.classList.add('hidden');
+          }
+        } else {
+          timerEl.textContent = '∞';
+          progEl.style.width = '100%';
+          bannerEl.classList.add('hidden');
+        }
+
+        const btnEndless = document.getElementById('v3-mode-endless');
+        const btnSprint = document.getElementById('v3-mode-sprint');
+        btnEndless.className = state.mode === 'endless'
+          ? 'rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-sm transition'
+          : 'rounded-md px-3 py-1 text-xs font-semibold text-slate-600 transition hover:text-slate-900';
+        btnSprint.className = state.mode === 'sprint'
+          ? 'rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-sm transition'
+          : 'rounded-md px-3 py-1 text-xs font-semibold text-slate-600 transition hover:text-slate-900';
+
+        const weakBtn = document.getElementById('v3-weak-toggle');
+        weakBtn.textContent = state.weakOnly ? 'Weak-Key Drill: On' : 'Weak-Key Drill: Off';
+        weakBtn.className = state.weakOnly
+          ? 'rounded-lg border border-amber-400 bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 transition'
+          : 'rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100';
+
+        document.getElementById('v3-target').textContent = state.target;
+        document.getElementById('v3-char-name').textContent = getCharName(state.target);
+        document.getElementById('v3-category-badge').textContent = getCharCategory(state.target);
+
+        const comboEl = document.getElementById('v3-combo-badge');
+        if (state.streak >= 5) {
+          comboEl.textContent = `🔥 ${state.streak}x Combo`;
+          comboEl.classList.remove('hidden');
+        } else {
+          comboEl.classList.add('hidden');
+        }
+
+        const { mapping } = renderToucanKeyboard(state.target, state.showHints, state.flashKeyId, state.flashType);
+        document.getElementById('v3-layer-badge').textContent = state.showHints && mapping
+          ? `Layer: ${mapping.layer}`
+          : 'Blind Mode';
+        document.getElementById('v3-hint-text').textContent = getHintLabel(mapping, state.showHints);
+
+        const histEl = document.getElementById('v3-history');
+        if (state.history.length === 0) {
+          histEl.innerHTML = '<span class="text-xs text-slate-400">None yet</span>';
+        } else {
+          histEl.innerHTML = '';
+          state.history.slice(-14).forEach(item => {
+            const chip = document.createElement('span');
+            chip.className = item.ok
+              ? 'inline-flex h-7 w-7 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'inline-flex h-7 w-7 items-center justify-center rounded-md border border-rose-200 bg-rose-50 text-rose-700';
+            chip.textContent = item.char;
+            histEl.appendChild(chip);
+          });
+        }
+
+        const weakListEl = document.getElementById('v3-weak-list');
+        const sortedMisses = Object.entries(state.misses)
+          .filter(([, count]) => count > 0)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8);
+
+        if (sortedMisses.length === 0) {
+          weakListEl.innerHTML = `
+            <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-xs text-slate-500">
+              Missed characters will appear here so you can drill your weakest Toucan2 layer keys.
+            </div>`;
+        } else {
+          weakListEl.innerHTML = '';
+          const maxMiss = sortedMisses[0][1];
+          sortedMisses.forEach(([ch, count]) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2';
+            const pct = Math.round((count / maxMiss) * 100);
+            row.innerHTML = `
+              <div class="flex items-center gap-2.5">
+                <span class="mono flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-base font-bold text-rose-700">${escapeHtml(ch)}</span>
+                <div>
+                  <div class="text-xs font-medium text-slate-800">${escapeHtml(getCharName(ch))}</div>
+                  <div class="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-200">
+                    <div class="h-full rounded-full bg-rose-500" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              </div>
+              <span class="mono text-xs font-semibold text-rose-600">${count}×</span>
+            `;
+            weakListEl.appendChild(row);
+          });
+        }
+      }
+
+      function handleKey(key) {
+        if (state.mode === 'sprint' && state.sprintFinished) return;
+
+        startSprintIfNeeded();
+
+        const card = document.getElementById('v3-card');
+        const feedback = document.getElementById('v3-feedback');
+        card.classList.remove('anim-shake', 'anim-pop', 'anim-flash-green');
+        void card.offsetWidth;
+
+        const pressedMap = CHAR_TO_TOUCAN[key] || null;
+        if (state.flashTimer) clearTimeout(state.flashTimer);
+
+        if (key === state.target) {
+          state.correct++;
+          state.streak++;
+          if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+          state.history.push({ char: state.target, ok: true });
+          state.flashKeyId = pressedMap ? pressedMap.keyId : null;
+          state.flashType = 'ok';
+          playTone(true);
+          card.classList.add('anim-pop', 'anim-flash-green');
+          feedback.textContent = state.streak >= 5 ? `🔥 ${state.streak} in a row!` : 'Correct!';
+          feedback.className = 'mt-1 h-5 text-xs font-medium text-emerald-600';
+          pickNext();
+        } else {
+          state.incorrect++;
+          state.streak = 0;
+          state.misses[state.target] = (state.misses[state.target] || 0) + 1;
+          state.history.push({ char: key, ok: false });
+          state.flashKeyId = pressedMap ? pressedMap.keyId : null;
+          state.flashType = 'err';
+          playTone(false);
+          card.classList.add('anim-shake');
+          feedback.textContent = `Typed "${key}" — needed "${state.target}"`;
+          feedback.className = 'mt-1 h-5 text-xs font-medium text-rose-600';
+        }
+        render();
+        state.flashTimer = setTimeout(() => {
+          state.flashKeyId = null;
+          state.flashType = null;
+          render();
+        }, 260);
+      }
+
+      // ============================================================
+      // 7. AUTO-FOCUS & EVENT WIRING & INIT
+      // ============================================================
+      const captureInput = document.getElementById('typing-capture');
+      const focusHintEl = document.getElementById('focus-hint');
+
+      function updateFocusStatus() {
+        if (!focusHintEl) return;
+        const focused = document.hasFocus();
+        if (focused) {
+          focusHintEl.classList.add('hidden');
+        } else {
+          focusHintEl.classList.remove('hidden');
+        }
+      }
+
+      function focusCapture() {
+        try {
+          window.focus();
+          if (captureInput) {
+            captureInput.focus({ preventScroll: true });
+            captureInput.value = '';
+          }
+        } catch (err) {
+          // Ignore focus restrictions from cross-origin host frames
+        }
+        updateFocusStatus();
+      }
+
+      document.getElementById('sound-toggle').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+        document.getElementById('sound-label').textContent = soundEnabled ? 'Sound On' : 'Muted';
+        focusCapture();
+      });
+
+      document.getElementById('v3-show-hints').addEventListener('change', (e) => {
+        state.showHints = e.target.checked;
+        render();
+        focusCapture();
+      });
+      document.getElementById('v3-mode-endless').addEventListener('click', () => {
+        state.mode = 'endless';
+        resetSession();
+        focusCapture();
+      });
+      document.getElementById('v3-mode-sprint').addEventListener('click', () => {
+        state.mode = 'sprint';
+        resetSession();
+        focusCapture();
+      });
+      document.getElementById('v3-weak-toggle').addEventListener('click', () => {
+        state.weakOnly = !state.weakOnly;
+        pickNext();
+        render();
+        focusCapture();
+      });
+      document.getElementById('v3-reset').addEventListener('click', () => {
+        resetSession();
+        focusCapture();
+      });
+      document.getElementById('v3-clear-weak').addEventListener('click', () => {
+        state.misses = {};
+        state.weakOnly = false;
+        render();
+        focusCapture();
+      });
+
+      // Keep hidden input focused whenever user clicks anywhere inside the app
+      document.addEventListener('click', () => {
+        setTimeout(focusCapture, 0);
+      });
+      window.addEventListener('focus', () => {
+        focusCapture();
+      });
+      window.addEventListener('blur', () => {
+        updateFocusStatus();
+      });
+      window.addEventListener('pageshow', () => {
+        focusCapture();
+      });
+      window.addEventListener('load', () => {
+        focusCapture();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) focusCapture();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        if (e.key.length !== 1) return;
+
+        if (e.key === ' ' || e.key === '/' || e.key === "'") {
+          e.preventDefault();
+        }
+        if (captureInput) captureInput.value = '';
+        if (focusHintEl) focusHintEl.classList.add('hidden');
+        handleKey(e.key);
+      });
+
+      buildToucanKeyboard();
+      renderPoolPills();
+      pickNext();
+      render();
+
+      // Aggressively claim focus on initial load (with staggered retries for embedded iframes)
+      focusCapture();
+      setTimeout(focusCapture, 50);
+      setTimeout(focusCapture, 250);
+      setTimeout(focusCapture, 600);
+    })();
+  </script>
+</body>
+</html>

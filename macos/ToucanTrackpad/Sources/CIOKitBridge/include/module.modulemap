@@ -1,0 +1,4 @@
+module CIOKitBridge {
+    header "CIOKitBridge.h"
+    export *
+}

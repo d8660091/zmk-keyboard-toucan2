@@ -96,6 +96,18 @@
 };
 
 / {
+    macros {
+        touch_mo_signal: touch_mo_signal {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <0>;
+            tap-ms = <0>;
+            bindings = <&macro_press &mo 4 &kp F24>
+                     , <&macro_pause_for_release>
+                     , <&macro_release &mo 4 &kp F24>;
+        };
+    };
+
     input_processors {
         zip_zoom_mapper: zip_zoom_mapper {
             compatible = "zmk,input-processor-zoom";
@@ -115,7 +127,14 @@
             #input-processor-cells = <0>;
 
             codes = <INPUT_BTN_TOUCH>;      // watch for the 'touch' pseudo button
-            bindings  = <&mo 4>;            // Activate Layer 4 while held &mo 4
+            bindings  = <&touch_mo_signal>; // Activate Layer 4 and emit F24 touch signal while held
+        };
+
+        touch_signal_processor: touch_signal_processor {
+            compatible = "zmk,input-processor-behaviors";
+            #input-processor-cells = <0>;
+            codes = <INPUT_BTN_TOUCH>;
+            bindings = <&kp F24>;
         };
 
         swipe_button_mapper: swipe_button_mapper {
@@ -145,13 +164,14 @@
         compatible = "zmk,input-listener";
         status = "disabled";
         device = <&trackpad_split>;
-        input-processors = <&zip_xy_scaler 75 100>, <&zip_scroll_scaler 3 80>, <&zip_zoom_mapper>, <&is_touching_processor>, <&swipe_button_mapper>;
+        input-processors = <&zip_scroll_scaler 1 4>, <&zip_zoom_mapper>, <&is_touching_processor>, <&swipe_button_mapper>;
         scroller {
             layers = <1 2>;
             input-processors = <
                 &zip_xy_to_scroll_mapper
-                &zip_scroll_scaler 3 80
+                &zip_scroll_scaler 1 4
                 &zip_scroll_transform INPUT_TRANSFORM_X_INVERT
+                &touch_signal_processor
             >;
         };
     };

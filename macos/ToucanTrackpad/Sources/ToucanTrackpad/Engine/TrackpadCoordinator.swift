@@ -97,6 +97,7 @@ public final class TrackpadCoordinator: ObservableObject {
             self.scrollState = state
             self.currentScrollVelocity = velocity
             self.f24SignalDetected = seenF24
+            self.eventTap.setScrollActive(state == .active)
         }
 
         hidMonitor.onDevicesChanged = { [weak self] devices in

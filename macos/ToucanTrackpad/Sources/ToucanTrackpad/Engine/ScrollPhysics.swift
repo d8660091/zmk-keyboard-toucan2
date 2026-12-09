@@ -27,6 +27,8 @@ public struct ScrollOutputEvent: Equatable, Sendable {
     public let pixelY: Int
     public let exactX: Double
     public let exactY: Double
+    public let lineX: Int
+    public let lineY: Int
     public let scrollPhase: ScrollPhaseValue
     public let momentumPhase: MomentumPhaseValue
 
@@ -35,6 +37,8 @@ public struct ScrollOutputEvent: Equatable, Sendable {
         pixelY: Int,
         exactX: Double,
         exactY: Double,
+        lineX: Int = 0,
+        lineY: Int = 0,
         scrollPhase: ScrollPhaseValue,
         momentumPhase: MomentumPhaseValue
     ) {
@@ -42,6 +46,8 @@ public struct ScrollOutputEvent: Equatable, Sendable {
         self.pixelY = pixelY
         self.exactX = exactX
         self.exactY = exactY
+        self.lineX = lineX
+        self.lineY = lineY
         self.scrollPhase = scrollPhase
         self.momentumPhase = momentumPhase
     }
@@ -71,7 +77,16 @@ public final class ScrollPhysics {
     private var samples: [VelocitySample] = []
     private var remX: Double = 0
     private var remY: Double = 0
+    private var lineRemX: Double = 0
+    private var lineRemY: Double = 0
+    private var pendingX: Double = 0
+    private var pendingY: Double = 0
+    private var activeVelX: Double = 0
+    private var activeVelY: Double = 0
+    private var needsScrollBegin: Bool = false
     private var lastRawScrollTime: Double = 0
+    private var lastRawInterval: Double = 0.080
+    private var smoothedRawRate: Double = 0
     private var needsMomentumBegin: Bool = false
 
     // Soft axis-lock tracking per active gesture
@@ -79,11 +94,15 @@ public final class ScrollPhysics {
     private var gestureAccumX: Double = 0
     private var gestureAccumY: Double = 0
 
-    private let velocityWindowSeconds: Double = 0.060
+    private let velocityWindowSeconds: Double = 0.080
     private let safetyWatchdogSeconds: Double = 0.300
 
     public var currentSpeed: Double {
         hypot(velocityX, velocityY)
+    }
+
+    public var hasPendingActiveScroll: Bool {
+        hypot(pendingX, pendingY) > 1e-6 || hypot(activeVelX, activeVelY) > 1e-6
     }
 
     public init(config: TrackpadConfig = TrackpadConfig()) {
@@ -124,16 +143,33 @@ public final class ScrollPhysics {
         let dirX = config.invertScrollX ? -rawDx : rawDx
         let dirY = config.invertScrollY ? -rawDy : rawDy
 
-        let dt = isNewGesture ? 0.016 : min(max(time - lastRawScrollTime, 0.004), 0.060)
+        let rawDt = isNewGesture ? 0.055 : max(time - lastRawScrollTime, 0.004)
         lastRawScrollTime = time
+        lastRawInterval = min(rawDt, 0.500)
 
-        let baseDx = dirX * config.scrollSpeed
-        let baseDy = dirY * config.scrollSpeed
-        let instSpeed = hypot(baseDx, baseDy) / dt
-        let accelGain = 1.0 + config.scrollAcceleration * min(instSpeed / 900.0, 1.8)
+        let instRawRate = hypot(dirX, dirY) / min(rawDt, 0.250)
+        if isNewGesture {
+            smoothedRawRate = instRawRate
+        } else {
+            smoothedRawRate = smoothedRawRate * 0.65 + instRawRate * 0.35
+        }
 
-        var scaledDx = baseDx * accelGain
-        var scaledDy = baseDy * accelGain
+        let accelGain: Double
+        if config.scrollAcceleration <= 0 {
+            accelGain = 1.0
+        } else {
+            let baseSpeed = smoothedRawRate * config.scrollSpeed
+            let lowSpeedKnee = 220.0
+            let t = min(max(baseSpeed / lowSpeedKnee, 0.0), 1.0)
+            let smoothT = t * t * (3.0 - 2.0 * t)
+            let minGain = max(0.45, 1.0 - min(config.scrollAcceleration, 0.45) * 1.35)
+            let lowGain = minGain + (1.0 - minGain) * smoothT
+            let highBoost = config.scrollAcceleration * min(max(baseSpeed - lowSpeedKnee, 0.0) / 900.0, 1.4)
+            accelGain = lowGain + highBoost
+        }
+
+        var scaledDx = dirX * config.scrollSpeed * accelGain
+        var scaledDy = dirY * config.scrollSpeed * accelGain
 
         (scaledDx, scaledDy) = applySoftAxisLock(dx: scaledDx, dy: scaledDy)
 
@@ -144,26 +180,77 @@ public final class ScrollPhysics {
         velocityX = vx
         velocityY = vy
 
-        remX += scaledDx
-        remY += scaledDy
-        let pixelX = Int(remX.rounded(.towardZero))
-        let pixelY = Int(remY.rounded(.towardZero))
-        remX -= Double(pixelX)
-        remY -= Double(pixelY)
-
         state = .active
-        let phase: ScrollPhaseValue = isNewGesture ? .began : .changed
-        events.append(
-            ScrollOutputEvent(
-                pixelX: pixelX,
-                pixelY: pixelY,
-                exactX: scaledDx,
-                exactY: scaledDy,
+
+        if config.scrollSmoothing <= 0.001 {
+            needsScrollBegin = false
+            let phase: ScrollPhaseValue = isNewGesture ? .began : .changed
+            events.append(
+                makeScrollEvent(
+                    exactX: scaledDx,
+                    exactY: scaledDy,
+                    scrollPhase: phase,
+                    momentumPhase: .none
+                )
+            )
+            return events
+        }
+
+        if (scaledDx > 0 && (pendingX < 0 || activeVelX < 0)) ||
+           (scaledDx < 0 && (pendingX > 0 || activeVelX > 0)) {
+            pendingX = 0
+            activeVelX = 0
+            remX = 0
+            lineRemX = 0
+        }
+        if (scaledDy > 0 && (pendingY < 0 || activeVelY < 0)) ||
+           (scaledDy < 0 && (pendingY > 0 || activeVelY > 0)) {
+            pendingY = 0
+            activeVelY = 0
+            remY = 0
+            lineRemY = 0
+        }
+
+        pendingX += scaledDx
+        pendingY += scaledDy
+        if isNewGesture {
+            needsScrollBegin = true
+        }
+        return events
+    }
+
+    public func stepActive(dt rawDt: Double) -> [ScrollOutputEvent] {
+        guard state == .active, hasPendingActiveScroll else { return [] }
+
+        let dt = min(max(rawDt, 0.001), 0.050)
+        let s = min(max(config.scrollSmoothing, 0.0), 1.0)
+        let tauSlow = 0.012 + 0.032 * s
+        let tauFast = 0.008 + 0.022 * s
+        let wSlow = 1.0 / tauSlow
+        let wFast = 1.0 / tauFast
+        let activeSpeed = hypot(activeVelX, activeVelY)
+        let speedT = min(max((activeSpeed - 120.0) / 700.0, 0.0), 1.0)
+        let smoothSpeedT = speedT * speedT * (3.0 - 2.0 * speedT)
+        let omega = wSlow + (wFast - wSlow) * smoothSpeedT
+
+        let exactX = stepSpringAxis(pending: &pendingX, velocity: &activeVelX, omega: omega, dt: dt)
+        let exactY = stepSpringAxis(pending: &pendingY, velocity: &activeVelY, omega: omega, dt: dt)
+
+        if abs(exactX) <= 1e-9 && abs(exactY) <= 1e-9 {
+            return []
+        }
+
+        let phase: ScrollPhaseValue = needsScrollBegin ? .began : .changed
+        needsScrollBegin = false
+
+        return [
+            makeScrollEvent(
+                exactX: exactX,
+                exactY: exactY,
                 scrollPhase: phase,
                 momentumPhase: .none
             )
-        )
-        return events
+        ]
     }
 
     public func stepMomentum(dt rawDt: Double) -> [ScrollOutputEvent] {
@@ -179,20 +266,11 @@ public final class ScrollPhysics {
         let exactX = velocityX * dt
         let exactY = velocityY * dt
 
-        remX += exactX
-        remY += exactY
-        let pixelX = Int(remX.rounded(.towardZero))
-        let pixelY = Int(remY.rounded(.towardZero))
-        remX -= Double(pixelX)
-        remY -= Double(pixelY)
-
         let phase: MomentumPhaseValue = needsMomentumBegin ? .begin : .continue
         needsMomentumBegin = false
 
         var events: [ScrollOutputEvent] = [
-            ScrollOutputEvent(
-                pixelX: pixelX,
-                pixelY: pixelY,
+            makeScrollEvent(
                 exactX: exactX,
                 exactY: exactY,
                 scrollPhase: .none,
@@ -238,38 +316,166 @@ public final class ScrollPhysics {
         samples.removeAll()
         remX = 0
         remY = 0
+        lineRemX = 0
+        lineRemY = 0
+        pendingX = 0
+        pendingY = 0
+        activeVelX = 0
+        activeVelY = 0
+        needsScrollBegin = false
+        lastRawInterval = 0.080
+        smoothedRawRate = 0
         needsMomentumBegin = false
         resetGestureTracking()
     }
 
     // MARK: - Private helpers
 
+    private func makeScrollEvent(
+        exactX: Double,
+        exactY: Double,
+        scrollPhase: ScrollPhaseValue,
+        momentumPhase: MomentumPhaseValue
+    ) -> ScrollOutputEvent {
+        remX += exactX
+        remY += exactY
+        let pixelX = Int(remX.rounded(.towardZero))
+        let pixelY = Int(remY.rounded(.towardZero))
+        remX -= Double(pixelX)
+        remY -= Double(pixelY)
+
+        lineRemX += exactX * 0.1
+        lineRemY += exactY * 0.1
+        let lineX = Int((lineRemX + (lineRemX >= 0 ? 1e-9 : -1e-9)).rounded(.towardZero))
+        let lineY = Int((lineRemY + (lineRemY >= 0 ? 1e-9 : -1e-9)).rounded(.towardZero))
+        lineRemX -= Double(lineX)
+        lineRemY -= Double(lineY)
+
+        return ScrollOutputEvent(
+            pixelX: pixelX,
+            pixelY: pixelY,
+            exactX: exactX,
+            exactY: exactY,
+            lineX: lineX,
+            lineY: lineY,
+            scrollPhase: scrollPhase,
+            momentumPhase: momentumPhase
+        )
+    }
+
+    private func stepSpringAxis(
+        pending: inout Double,
+        velocity: inout Double,
+        omega: Double,
+        dt: Double
+    ) -> Double {
+        if abs(pending) <= 1e-6 && abs(velocity) <= 1e-6 {
+            pending = 0
+            velocity = 0
+            return 0
+        }
+
+        if pending * velocity > 0 && abs(velocity) > omega * abs(pending) {
+            velocity = pending > 0 ? omega * abs(pending) : -omega * abs(pending)
+        } else if pending * velocity < 0 {
+            velocity = 0
+        }
+        if abs(pending) <= 1e-6 {
+            pending = 0
+            velocity = 0
+            return 0
+        }
+
+        let e0 = pending
+        let v0 = velocity
+        let expTerm = exp(-omega * dt)
+        let e1 = expTerm * (e0 - (v0 - omega * e0) * dt)
+        let v1 = expTerm * (v0 + omega * (omega * e0 - v0) * dt)
+
+        var delta: Double
+        if e0 != 0 && e1 * e0 < 0 {
+            delta = e0
+            pending = 0
+            velocity = 0
+        } else {
+            delta = e0 - e1
+            pending = e1
+            velocity = v1
+        }
+
+        if abs(pending) < 0.05 && abs(velocity) < 5.0 {
+            delta += pending
+            pending = 0
+            velocity = 0
+        }
+        return delta
+    }
+
     private func finishActiveScroll(at time: Double) -> [ScrollOutputEvent] {
         guard state == .active else { return [] }
 
         pruneSamples(before: time - velocityWindowSeconds)
-        let (vx, vy) = computeWindowVelocity(at: time)
-        let boostedVx = vx * config.inertiaBoost
-        let boostedVy = vy * config.inertiaBoost
+        let (winVx, winVy) = computeWindowVelocity(at: time)
 
-        let events: [ScrollOutputEvent] = [
+        let launchVx: Double
+        let launchVy: Double
+        if config.scrollSmoothing > 0.001 && !needsScrollBegin && (winVx != 0 || winVy != 0) && hypot(activeVelX, activeVelY) > 1.0 {
+            launchVx = (activeVelX * winVx > 0) ? (0.5 * activeVelX + 0.5 * winVx) : winVx
+            launchVy = (activeVelY * winVy > 0) ? (0.5 * activeVelY + 0.5 * winVy) : winVy
+        } else {
+            launchVx = winVx
+            launchVy = winVy
+        }
+
+        let boostedVx = launchVx * config.inertiaBoost
+        let boostedVy = launchVy * config.inertiaBoost
+
+        let speed = hypot(boostedVx, boostedVy)
+        let willCoast = config.inertiaEnabled && speed >= config.minInertiaVelocity
+
+        var events: [ScrollOutputEvent] = []
+        if needsScrollBegin {
+            events.append(
+                makeScrollEvent(
+                    exactX: pendingX,
+                    exactY: pendingY,
+                    scrollPhase: .began,
+                    momentumPhase: .none
+                )
+            )
+            pendingX = 0
+            pendingY = 0
+            activeVelX = 0
+            activeVelY = 0
+            needsScrollBegin = false
+        }
+
+        events.append(
             ScrollOutputEvent(
                 pixelX: 0,
                 pixelY: 0,
                 exactX: 0,
                 exactY: 0,
+                lineX: 0,
+                lineY: 0,
                 scrollPhase: .ended,
                 momentumPhase: .none
             )
-        ]
+        )
 
         samples.removeAll()
         remX = 0
         remY = 0
+        lineRemX = 0
+        lineRemY = 0
+        pendingX = 0
+        pendingY = 0
+        activeVelX = 0
+        activeVelY = 0
+        needsScrollBegin = false
         resetGestureTracking()
 
-        let speed = hypot(boostedVx, boostedVy)
-        if config.inertiaEnabled && speed >= config.minInertiaVelocity {
+        if willCoast {
             state = .coasting
             velocityX = boostedVx
             velocityY = boostedVy
@@ -290,6 +496,13 @@ public final class ScrollPhysics {
         velocityY = 0
         remX = 0
         remY = 0
+        lineRemX = 0
+        lineRemY = 0
+        pendingX = 0
+        pendingY = 0
+        activeVelX = 0
+        activeVelY = 0
+        needsScrollBegin = false
         needsMomentumBegin = false
         return [
             ScrollOutputEvent(
@@ -297,6 +510,8 @@ public final class ScrollPhysics {
                 pixelY: 0,
                 exactX: 0,
                 exactY: 0,
+                lineX: 0,
+                lineY: 0,
                 scrollPhase: .none,
                 momentumPhase: .end
             )
@@ -317,7 +532,12 @@ public final class ScrollPhysics {
         }
         let sumX = samples.reduce(0.0) { $0 + $1.dx }
         let sumY = samples.reduce(0.0) { $0 + $1.dy }
-        let span = max(0.016, min(velocityWindowSeconds, time - first.time))
+        let span: Double
+        if samples.count == 1 {
+            span = max(velocityWindowSeconds, lastRawInterval, time - first.time)
+        } else {
+            span = max(0.016, min(velocityWindowSeconds, time - first.time))
+        }
         return (sumX / span, sumY / span)
     }
 
@@ -325,6 +545,15 @@ public final class ScrollPhysics {
         samples.removeAll()
         remX = 0
         remY = 0
+        lineRemX = 0
+        lineRemY = 0
+        pendingX = 0
+        pendingY = 0
+        activeVelX = 0
+        activeVelY = 0
+        needsScrollBegin = false
+        lastRawInterval = 0.080
+        smoothedRawRate = 0
         lockedAxis = .none
         gestureAccumX = 0
         gestureAccumY = 0
